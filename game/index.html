@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Midnight Harbor GP — the harbor's last courier run</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #070b16;
+    font-family: 'Segoe UI', Arial, sans-serif; color: #eef2ff; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .hud { position: fixed; z-index: 5; pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+  #hud-top { top: 14px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; }
+  .panel { background: rgba(7, 12, 26, .62); border: 1px solid rgba(140,180,255,.35); border-radius: 10px; padding: 8px 14px; }
+  #hud-lap { font-size: 30px; font-weight: 800; letter-spacing: 1px; }
+  #hud-pos { font-size: 30px; font-weight: 800; color: #ffd166; }
+  .pos.first { color: #37e6a0 !important; }
+  #hud-time { font-size: 15px; color: #bcd0ff; margin-top: 2px; }
+  #hud-speedbox { text-align: right; }
+  #hud-speed { font-size: 52px; font-weight: 800; line-height: .9; color: #fff; }
+  #hud-speedbox .unit { font-size: 14px; color: #9fb6ff; }
+  #hud-banner { top: 96px; left: 50%; transform: translateX(-50%); width: min(680px, 92vw);
+    text-align: center; font-size: 15px; color: #ffe9a8; background: rgba(7,12,26,.55);
+    border: 1px solid rgba(255,209,102,.35); border-radius: 8px; padding: 7px 12px; }
+  #hud-msg { top: 150px; left: 50%; transform: translateX(-50%); font-size: 30px; font-weight: 800; letter-spacing: 2px; }
+  .msg.boost { color: #22e6ff; } .msg.warn { color: #ff5a5a; font-size: 22px; } .msg.drift { color: #ffd166; }
+  #hud-count { top: 38%; left: 50%; transform: translate(-50%, -50%); font-size: 110px; font-weight: 900; color: #ffd166; display: none; }
+  #minimap { position: fixed; right: 16px; bottom: 16px; z-index: 5; width: 200px; height: 200px;
+    background: rgba(7,12,26,.62); border: 1px solid rgba(140,180,255,.35); border-radius: 10px; }
+  #hud-help { left: 16px; bottom: 16px; font-size: 13px; color: #bcd0ff; background: rgba(7,12,26,.55);
+    border-radius: 8px; padding: 6px 10px; }
+  .screen { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    background: linear-gradient(180deg, rgba(4,7,16,.72), rgba(4,7,16,.55)); }
+  .screen h1 { font-size: 58px; margin: 0 0 4px; letter-spacing: 3px; color: #ffd166; text-shadow: 0 0 24px rgba(255,209,102,.45); }
+  .screen h2 { font-size: 22px; margin: 0 0 18px; font-weight: 400; color: #cfe0ff; }
+  .screen p { max-width: 560px; font-size: 16px; line-height: 1.55; color: #dbe6ff; margin: 6px 0; }
+  .screen .story { color: #ffe9a8; font-style: italic; }
+  .btn { pointer-events: auto; cursor: pointer; margin-top: 18px; font-size: 20px; font-weight: 700;
+    color: #0a0f1e; background: #ffd166; border: none; border-radius: 10px; padding: 13px 34px; }
+  .btn.ghost { background: transparent; color: #cfe0ff; border: 1px solid #5a6ea8; font-size: 15px; padding: 9px 20px; }
+  #howto { display: none; max-width: 560px; font-size: 14px; color: #bcd0ff; margin-top: 14px; line-height: 1.6; }
+  #results-body { margin-top: 10px; min-width: 340px; }
+  #results-body .row { display: flex; justify-content: space-between; font-size: 19px; padding: 7px 14px;
+    border-bottom: 1px solid rgba(140,180,255,.25); }
+  #results-body .row.you { color: #ffd166; font-weight: 700; }
+  #screen-results, #screen-paused { display: none; }
+  /* While a full-screen overlay (title / results) is up, keep the race HUD
+     out of the frame instead of showing it dimmed behind the overlay. */
+  body.ui-overlay #hud-top, body.ui-overlay #hud-banner, body.ui-overlay #hud-msg,
+  body.ui-overlay #hud-count, body.ui-overlay #minimap, body.ui-overlay #hud-help,
+  body.ui-overlay #btn-mute { display: none !important; }
+  #btn-mute { position: fixed; right: 16px; top: 150px; z-index: 6; pointer-events: auto; cursor: pointer;
+    background: rgba(7,12,26,.62); color: #cfe0ff; border: 1px solid rgba(140,180,255,.35);
+    border-radius: 8px; padding: 6px 12px; font-size: 13px; }
+</style>
+</head>
+<body class="ui-overlay">
+<canvas id="game" aria-label="Midnight Harbor GP: a 3D night street race around the container harbor"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div class="hud" id="hud-top">
+  <div class="panel"><div id="hud-lap">LAP 1/3</div><div id="hud-pos" class="pos">P4/4</div><div id="hud-time">0:00.0</div></div>
+  <div class="panel" id="hud-speedbox"><span id="hud-speed">0</span><span class="unit"> km/h</span><div class="unit">MIDNIGHT HARBOR GP</div></div>
+</div>
+<div class="hud" id="hud-banner">03:12 AM — the harbor's last courier run. Beat the dawn ferry: 3 laps, no second chances.</div>
+<div class="hud msg" id="hud-msg"></div>
+<div class="hud" id="hud-count"></div>
+<canvas id="minimap" width="200" height="200"></canvas>
+<div class="hud" id="hud-help">↑/W accelerate · ←/→ steer · Space brake · hold mouse to steer · P pause · M mute · R restart</div>
+<button id="btn-mute">SOUND: ON</button>
+
+<div class="screen" id="screen-title">
+  <h1>MIDNIGHT HARBOR GP</h1>
+  <h2>3D night racing around the container harbor — rain, neon, boost pads</h2>
+  <p class="story">03:12 AM — the harbor's last courier run. Beat the dawn ferry: 3 laps, no second chances.</p>
+  <p>Race Courier 7 against Vela, Kite and Marlowe over the drawbridge, through the lighthouse hairpin
+  and the container-yard S-curves. Hit the cyan boost pads, brake early for the hairpin, and don't
+  kiss the barriers in the rain.</p>
+  <button class="btn" id="btn-start">START ENGINES</button>
+  <button class="btn ghost" id="btn-how">HOW TO PLAY</button>
+  <div id="howto">↑ / W — accelerate &nbsp;·&nbsp; ↓ / S — brake &nbsp;·&nbsp; ← → / A D — steer<br>
+  Hold the mouse button and move it left/right to steer with the mouse.<br>
+  Cyan pads boost you. Off the road you crawl. First across the line after 3 laps wins.<br>
+  P — pause · R — restart · M — mute · Enter — start</div>
+</div>
+
+<div class="screen" id="screen-results">
+  <h1>RACE OVER</h1>
+  <h2 id="results-sub"></h2>
+  <div id="results-body"></div>
+  <button class="btn" id="btn-again">RACE AGAIN</button>
+</div>
+
+<div class="screen" id="screen-paused">
+  <h1>PAUSED</h1>
+  <p>Press P or click to resume.</p>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
